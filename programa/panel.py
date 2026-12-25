@@ -552,7 +552,7 @@ class Panel:
 
     def tic(self):
         if self.listo_cierre.is_set():
-            self.ban.quitar(1.); self.root.destroy(); return
+            self.ban.quitar(6.); self.root.destroy(); return
         try:
             self.atender_icono()
             if self.guardando:

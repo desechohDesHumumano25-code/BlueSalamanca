@@ -44,7 +44,7 @@ def despertar():
 class Bandeja:
     def __init__(self):
         self.pedidos = collections.deque(); self.h = None; self.puesto = False; self.quiere = None; self.globo = ""; self.menu = lambda: [("abrir", "Abrir")]; self.iconos = {}
-        self.listo = threading.Event(); self.libre = threading.Event(); self.libre.set(); threading.Thread(target=self._hilo, daemon=True).start(); self.listo.wait(3)
+        self.listo = threading.Event(); self.libre = threading.Event(); self.libre.set(); self.fuera = threading.Event(); threading.Thread(target=self._hilo, daemon=True).start(); self.listo.wait(3)
 
     def _pedir(self, m):
         self.libre.clear(); return bool(self.h and U.PostMessageW(self.h, m, 0, 0))
@@ -56,7 +56,7 @@ class Bandeja:
             self.quiere = nuevo; self._pedir(PONER)
 
     def quitar(self, espera=0.):
-        self.quiere = None; self._pedir(QUITAR); espera and self.libre.wait(espera)
+        self.quiere = None; self.fuera.clear(); self._pedir(QUITAR) and espera and self.fuera.wait(espera)      # fuera: solo lo marca este pedido, no uno anterior
 
     # --- todo lo de abajo corre en el hilo del icono ----------------------
     def _aplicar(self):
@@ -92,11 +92,11 @@ class Bandeja:
             if m == ABRIR:
                 self.pedidos.append("abrir"); return 0
             if m in (PONER, QUITAR):
-                self._aplicar(); self.libre.set(); return 0
+                self._aplicar(); self.libre.set(); m == QUITAR and self.fuera.set(); return 0
             if m == self.reinicio:                               # el Explorador se reinicio: volver a ponerlo
                 q, self.quiere = self.quiere, None; self.puesto = True; self._aplicar(); self.quiere = q; self._aplicar(); return 0
         except Exception:
-            self.libre.set(); return 0
+            self.libre.set(); self.fuera.set(); return 0
         return U.DefWindowProcW(h, m, a, b)
 
     def _hilo(self):
