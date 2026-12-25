@@ -44,7 +44,7 @@ La luz indica el estado: gris, nada; verde, compartiendo; ámbar, conectando o e
 
 El botón **—** guarda la ventana en un icono junto al reloj, a veces dentro de la flechita. Un clic la devuelve y el botón derecho abre el menú. Lo que compartes sigue en marcha.
 
-En **Ajustes** cambias el nombre de tu Dot, el tamaño, la transparencia y la burbuja.
+En **Ajustes** cambias el nombre de tu Dot, el tamaño, la transparencia y la burbuja. Arriba están el modo día o noche y el idioma, español o inglés. La primera vez usa el idioma de Windows y el modo noche; después recuerda lo que elijas. Si cambias de idioma, copia otra vez las instrucciones para que tu Dot conteste en ese idioma.
 
 ## Privacidad
 

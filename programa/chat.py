@@ -4,10 +4,13 @@ import ctypes, json, os, time
 from ctypes import wintypes as w
 from pathlib import Path
 import tkinter as tk
+import textos
 from burbuja import pantalla, sin_foco, traspasar
+from textos import T
 
 ANTES = Path(__file__).resolve().parents[1] / "datos" / "chat_antes.json"
-FONDO, TEXTO, TENUE = "#181818", "#edf2f7", "#9aa4b2"; ANCHO, ALTO, MENU, BARRA = 480, 600, 36, 30      # medidas al 100 %; 480 x 600 es el minimo de la app
+TINTAS = {"Noche": ("#181818", "#edf2f7", "#9aa4b2", "#3a3a3a", "#5a5a5a", "#2b2b2b", "#2f5d8c"), "Día": ("#f3f3f3", "#16202b", "#55606e", "#dcdcdc", "#a3a3a3", "#d8d8d8", "#b4d3f3")}      # fondo, texto, tenue, activo, tirador, carril, marcado
+ANCHO, ALTO, MENU, BARRA = 480, 600, 36, 30      # medidas al 100 %; 480 x 600 es el minimo de la app
 U = ctypes.WinDLL("user32"); K = ctypes.WinDLL("kernel32", use_last_error=True); G = ctypes.WinDLL("gdi32")
 U.GetWindowThreadProcessId.argtypes = [w.HWND, ctypes.POINTER(w.DWORD)]; K.OpenProcess.restype = w.HANDLE; K.CloseHandle.argtypes = [w.HANDLE]; K.QueryFullProcessImageNameW.argtypes = [w.HANDLE, w.DWORD, w.LPWSTR, ctypes.POINTER(w.DWORD)]
 U.SetWindowPos.argtypes = [w.HWND, w.HWND] + [ctypes.c_int] * 4 + [w.UINT]; U.GetWindowLongW.argtypes = [w.HWND, ctypes.c_int]; U.GetWindowLongW.restype = ctypes.c_long; U.SetWindowLongW.argtypes = [w.HWND, ctypes.c_int, ctypes.c_long]
@@ -75,7 +78,7 @@ def recuperar():
 
 class Chat:
     def __init__(self, raiz, aj, nombre, avisar):
-        self.raiz, self.aj, self.nombre, self.avisar = raiz, aj, nombre, avisar; self.h = None; self.r = None; self.buscando = 0.; self.pasa = False; self.luz = TENUE
+        self.raiz, self.aj, self.nombre, self.avisar = raiz, aj, nombre, avisar; self.h = None; self.r = None; self.buscando = 0.; self.pasa = False; self.luz = textos.colores()["TENUE"]
 
     def abrir(self):
         """Abre el chat de tu Dot con el enlace propio de la app y espera su ventana sin congelar nada."""
@@ -100,14 +103,14 @@ class Chat:
     def montar(self, h):
         self.h = h; self.k = U.GetDpiForWindow(h) / 96; self.medida = self.donde = None; self.oculta = False; self.pasa = False; s = Sitio(ctypes.sizeof(Sitio)); U.GetWindowPlacement(h, ctypes.byref(s))
         self.v = {"h": h, "pid": pid_de(h), "ex": U.GetWindowLongW(h, -20), "s": s.s, "r": [s.r.left, s.r.top, s.r.right, s.r.bottom]}; ANTES.write_text(json.dumps(self.v), encoding="utf-8")
-        r = self.r = tk.Toplevel(self.raiz); r.withdraw(); r.overrideredirect(True); r.title("BlueSalamanca - Chat"); r.configure(bg=FONDO); r.attributes("-topmost", True); p = lambda n: round(n * self.k)
-        self.l = tk.Label(r, text="●", bg=FONDO, fg=self.luz, font=("Segoe UI", 10)); self.l.pack(side="left", padx=(p(8), 0)); self.t = tk.Label(r, text=self.nombre(), bg=FONDO, fg=TEXTO, font=("Segoe UI", 9, "bold"), cursor="fleur", anchor="w"); self.t.pack(side="left", fill="both", expand=True)
+        r = self.r = tk.Toplevel(self.raiz); r.withdraw(); r.overrideredirect(True); r.title("BlueSalamanca - Chat"); r.attributes("-topmost", True); p = lambda n: round(n * self.k)
+        self.l = tk.Label(r, text="●", font=("Segoe UI", 10)); self.l.pack(side="left", padx=(p(8), 0)); self.t = tk.Label(r, text=self.nombre(), font=("Segoe UI", 9, "bold"), cursor="fleur", anchor="w"); self.t.pack(side="left", fill="both", expand=True)
         for z in (self.t, self.l):
             z.bind("<Button-1>", self.coger); z.bind("<B1-Motion>", self.mover)
-        bt = lambda x, o: tk.Button(r, text=x, command=o, bg=FONDO, fg=TEXTO, activebackground="#3a3a3a", activeforeground=TEXTO, relief="flat", bd=0, font=("Segoe UI", 9), padx=p(9), takefocus=0, cursor="hand2")
-        bt("✕", self.cerrar).pack(side="right", fill="y"); self.b_pasa = bt("Traspasar", lambda: self.traspasar(not self.pasa)); self.b_pasa.pack(side="right", fill="y")
-        self.s = tk.Scale(r, from_=100, to=35, orient="horizontal", showvalue=0, bg="#5a5a5a", troughcolor="#2b2b2b", activebackground="#77b9ff", highlightthickness=0, bd=0, relief="flat", sliderrelief="flat", length=p(80), width=p(8), sliderlength=p(14), command=self.opacar); self.s.pack(side="right", padx=p(8))
-        tk.Label(r, text="Transparencia", bg=FONDO, fg=TENUE, font=("Segoe UI", 8)).pack(side="right"); r.update_idletasks(); U.ShowWindow(h, 9); vx, vy, vw, vh = pantalla(); W, H = r.winfo_screenwidth(), r.winfo_screenheight(); a = self.aj
+        bt = lambda x, o: tk.Button(r, text=x, command=o, relief="flat", bd=0, font=("Segoe UI", 9), padx=p(9), takefocus=0, cursor="hand2")
+        self.b_x = bt("✕", self.cerrar); self.b_x.pack(side="right", fill="y"); self.b_pasa = bt("", lambda: self.traspasar(not self.pasa)); self.b_pasa.pack(side="right", fill="y")
+        self.s = tk.Scale(r, from_=100, to=35, orient="horizontal", showvalue=0, highlightthickness=0, bd=0, relief="flat", sliderrelief="flat", length=p(80), width=p(8), sliderlength=p(14), command=self.opacar); self.s.pack(side="right", padx=p(8))
+        self.l_tr = tk.Label(r, font=("Segoe UI", 8)); self.l_tr.pack(side="right"); self.vestir(); r.update_idletasks(); U.ShowWindow(h, 9); vx, vy, vw, vh = pantalla(); W, H = r.winfo_screenwidth(), r.winfo_screenheight(); a = self.aj
         an, al = max(p(ANCHO), a["ancho"]), max(p(ALTO), a["alto"]); x = max(0, W - an - p(340)) if a["x"] is None else max(vx, min(a["x"], vx + vw - 120)); y = H - al - 48 if a["y"] is None else max(vy - p(MENU - BARRA), min(a["y"], vy + vh - 120))
         U.SetWindowLongW(h, -20, U.GetWindowLongW(h, -20) | 0x80000); U.SetWindowPos(h, -1, x, y, an, al, QUIETO); self.s.set(a["opacidad"]); self.opacar(a["opacidad"]); self.colocar(); r.deiconify(); sin_foco(r); r.update_idletasks(); U.SetForegroundWindow(h)
 
@@ -126,7 +129,14 @@ class Chat:
 
     def traspasar(self, si):
         """Los clics pasan a lo que hay detras. La barra de arriba sigue respondiendo, para poder quitarlo."""
-        self.pasa = si; traspasar(self.h, si); self.b_pasa.configure(text="Traspasando" if si else "Traspasar", bg="#2f5d8c" if si else FONDO)
+        self.pasa = si; traspasar(self.h, si); self.vestir()
+
+    def vestir(self):
+        """Colores y textos de la barra, segun el modo y el idioma."""
+        f, t, s, a, d, c, m = TINTAS[textos.modo]; self.r.configure(bg=f); self.l.configure(bg=f, fg=self.luz); self.t.configure(bg=f, fg=t); self.l_tr.configure(bg=f, fg=s, text=T("Transparencia")); self.s.configure(bg=d, troughcolor=c, activebackground=textos.colores()["AZUL"])
+        for b in (self.b_x, self.b_pasa):
+            b.configure(bg=f, fg=t, activebackground=a, activeforeground=t)
+        self.b_pasa.configure(text=T("Traspasando" if self.pasa else "Traspasar"), bg=m if self.pasa else f)
 
     def poner_luz(self, color):
         self.luz = color
@@ -135,7 +145,7 @@ class Chat:
 
     def aplicar(self):
         if self.r:
-            self.t.configure(text=self.nombre()); self.s.set(self.aj["opacidad"])
+            self.vestir(); self.t.configure(text=self.nombre()); self.s.set(self.aj["opacidad"])
 
     def coger(self, e):
         self.g = (e.x_root, e.y_root, *rect(self.h)[:2])
