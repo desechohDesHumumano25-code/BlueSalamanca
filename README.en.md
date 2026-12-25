@@ -34,6 +34,8 @@ Created by **Sax**. Free for noncommercial use. The interface is in Spanish.
 
 The first time, press **copiar instrucciones**, paste them into your Dot's chat and send them. They tell it where to read what you share. Repeat this if you move the folder.
 
+The **—** button sends the window to an icon next to the clock, sometimes behind the arrow. Click it to bring the window back, or right-click for the menu. Sharing keeps running.
+
 ## Privacy
 
 - It captures only the window you pick. It never listens to ChatGPT.

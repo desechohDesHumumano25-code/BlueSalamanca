@@ -6,12 +6,12 @@ import copy, ctypes, json, os, shutil, subprocess, tempfile, threading, time, tr
 from pathlib import Path
 import tkinter as tk
 from tkinter import messagebox
-import burbuja, chat
+import bandeja, burbuja, chat
 
 AQUI = Path(__file__).resolve().parent; RAIZ = AQUI.parent; DATOS = RAIZ / "datos"; VIVO = DATOS / "vivo"; SESION = DATOS / "sesion"; RESPUESTA = DATOS / "respuesta" / "respuesta.txt"
 AJUSTES = DATOS / "ajustes.json"; REGISTRO = DATOS / "registro.txt"; TITULO = "BlueSalamanca 1.0"; REPOSO = 180      # s sin compartir antes de soltar la memoria del motor
 _candado = threading.Lock()
-BASE = {"nombre": "Dot", "x": None, "y": None, "escala": 100, "opacidad": 100, "encogida": False, "oir": True, "pausar_pestana": True, "instrucciones": False,
+BASE = {"nombre": "Dot", "x": None, "y": None, "escala": 100, "opacidad": 100, "aviso_bandeja": False, "oir": True, "pausar_pestana": True, "instrucciones": False,
         "chat": {"x": None, "y": None, "ancho": 480, "alto": 600, "opacidad": 100, "auto": False},
         "burbuja": {"activa": True, "x": None, "y": None, "abajo": True, "ancho": 380, "alto": 260, "letra": 12, "opacidad": 95, "dura": "Normal", "color": "Oscuro", "traspasar": False}}
 LIMITES = {"escala": (85, 130), "opacidad": (35, 100), "letra": (8, 32), "ancho": (150, 4000), "alto": (60, 3000)}
@@ -80,9 +80,9 @@ class Panel:
             leido = {}
         self.aj = mezclar(BASE, leido); self.silencio = threading.Event(); self.vigilar = threading.Event(); self.poner_vigilar()
         self.M = self.motor = self.inst = self.c = self.siguiente = self.guardian = None; self.cargando = False; self.mal_motor = ""; self.apagado = threading.Event(); self.apagado.set(); self.uso = 0.
-        self.cerrando = False; self.listo_cierre = threading.Event(); self.aviso = ""; self.n_vista = -1; self.lista = None; self.avisado = None; self.vista = "principal"; self.seccion = None; self.escrito = json.dumps(self.aj); self.t_guardar = 0.
+        self.cerrando = False; self.listo_cierre = threading.Event(); self.aviso = ""; self.n_vista = -1; self.lista = None; self.vista = "principal"; self.seccion = None; self.escrito = json.dumps(self.aj); self.t_guardar = 0.
         r = self.root = tk.Tk(); r.withdraw(); r.title(TITULO); r.configure(bg="#3a4656"); r.overrideredirect(True); r.protocol("WM_DELETE_WINDOW", self.cerrar); r.report_callback_exception = lambda *e: anotar("".join(traceback.format_exception(*e)))
-        self.U = burbuja.U; self.dpi = max(1., r.winfo_fpixels("1i") / 96); self.mini = self.aj["encogida"]; self.nombre = lambda: self.aj["nombre"]
+        self.U = burbuja.U; self.dpi = max(1., r.winfo_fpixels("1i") / 96); self.oculta = False; self.guardando = 0.; self.ban = bandeja.Bandeja(); self.ban.menu = self.menu_bandeja; self.nombre = lambda: self.aj["nombre"]
         self.bur = burbuja.Burbuja(r, self.aj["burbuja"], RESPUESTA, self.nombre); self.chat = chat.Chat(r, self.aj["chat"], self.nombre, self.avisar); self.cuerpo = None; self.armar()
         x, y = self.aj["x"], self.aj["y"]; self.x, self.y = (x, y) if x is not None and y is not None else (r.winfo_screenwidth() - self.ancho - self.px(24), self.px(60)); r.attributes("-topmost", True); r.attributes("-alpha", self.aj["opacidad"] / 100); self.pintar(); r.update_idletasks()
         h = self.U.GetAncestor(r.winfo_id(), 2); self.U.SetWindowLongW(h, -20, (self.U.GetWindowLongW(h, -20) | 0x40000) & ~0x80)      # sin marco, pero con boton en la barra de tareas
@@ -215,7 +215,7 @@ class Panel:
             anotar(f"laminas: {e}"); self.aviso = "No pude abrir las láminas."
 
     def guardar(self):
-        self.aj.update(x=self.x, y=self.y, encogida=self.mini); t = json.dumps(self.aj, ensure_ascii=False, indent=1)
+        self.aj.update(x=self.x, y=self.y); t = json.dumps(self.aj, ensure_ascii=False, indent=1)
         if t != self.escrito:
             try:
                 AJUSTES.write_text(t, encoding="utf-8"); self.escrito = t
@@ -296,7 +296,6 @@ class Panel:
         cab = self.cab = tk.Frame(cuerpo, bg=FONDO, cursor="fleur"); cab.pack(fill="x", padx=(m, self.px(4)), pady=self.px(3))
         self.luz = self.rotulo(cab, 15, TENUE, text="●"); self.luz.pack(side="left"); self.t_cab = self.rotulo(cab, 13, TEXTO, True, text=n); self.t_cab.pack(side="left", padx=self.px(6))
         self.b_x = self.boton(cab, "✕", self.cerrar, FONDO, 13, 3); self.b_mini = self.boton(cab, "—", self.minimizar, FONDO, 13, 3); self.b_aj = self.boton(cab, "Ajustes", lambda: self.ir("principal" if self.vista == "ajustes" else "ajustes"), FONDO, 12, 3)
-        self.b_stop_mini = self.boton(cab, "Detener", self.detener, ROJO, 12, 3); self.b_mudo_mini = self.boton(cab, "No oír", self.silenciar, CAJA, 12, 3); self.b_chat_mini = self.boton(cab, "Chat", self.abrir_chat, CAJA, 12, 3)
         for z in (cab, self.luz, self.t_cab):
             z.bind("<ButtonPress-1>", self.agarrar); z.bind("<B1-Motion>", self.arrastrar); z.bind("<ButtonRelease-1>", self.soltar)
         # principal
@@ -337,22 +336,52 @@ class Panel:
             si = t == self.seccion; c.configure(text=("▾  " if si else "▸  ") + t); f.pack(fill="x", after=c, pady=(0, self.px(4))) if si else f.pack_forget()
 
     def ir(self, v):
-        self.vista = v; self.mini = False; self.mostrar_vista()
+        self.vista = v; self.mostrar_vista()
         if v == "lista":
             self.encender(); self.llenar()
         self.pintar()
 
     def mostrar_vista(self):
-        """Una sola cosa a la vez: principal, lista o ajustes. Encogida, solo la cabecera."""
-        for f in (self.p, self.q, self.a, self.b_x, self.b_mini, self.b_aj, self.b_stop_mini, self.b_mudo_mini, self.b_chat_mini):
+        """Una sola cosa a la vez: principal, lista o ajustes."""
+        for f in (self.p, self.q, self.a, self.b_x, self.b_mini, self.b_aj):
             f.pack_forget()
-        self.b_x.pack(side="right"); self.b_mini.pack(side="right"); self.b_mini.configure(text="□" if self.mini else "—"); self.b_aj.configure(text="Volver" if self.vista == "ajustes" else "Ajustes"); self.vivo_mini = None
-        if not self.mini:
-            self.b_aj.pack(side="right"); self.pintar_secciones(); {"principal": self.p, "lista": self.q, "ajustes": self.a}[self.vista].pack(fill="x", padx=self.m, pady=(0, self.m))
+        self.b_x.pack(side="right"); self.b_mini.pack(side="right"); self.b_aj.configure(text="Volver" if self.vista == "ajustes" else "Ajustes")
+        self.b_aj.pack(side="right"); self.pintar_secciones(); {"principal": self.p, "lista": self.q, "ajustes": self.a}[self.vista].pack(fill="x", padx=self.m, pady=(0, self.m))
 
     def minimizar(self):
-        """Se encoge a una barrita: mientras se comparte, siempre queda a la vista."""
-        self.mini = not self.mini; self.vista = "principal"; self.mostrar_vista(); self.pintar()
+        """Se va al icono junto al reloj; lo que este en marcha sigue. Sin icono no se esconde: no habria como volver."""
+        if self.oculta or self.guardando or self.cerrando:
+            return
+        aviso = "" if self.aj["aviso_bandeja"] else "Sigo aquí. Un clic me abre; el botón derecho tiene más opciones. Si no ves el icono, está en la flechita junto al reloj."
+        self.guardando = time.monotonic() + 8; self.poner_icono(aviso); self.guardar_en_icono()
+
+    def guardar_en_icono(self):
+        """Windows puede tardar en poner el icono si va cargado: se espera sin congelar nada."""
+        if self.ban.puesto:
+            self.guardando = 0.; self.oculta = self.aj["aviso_bandeja"] = True; self.root.withdraw()
+        elif time.monotonic() > self.guardando:
+            self.guardando = 0.; self.ban.quitar(); self.aviso = "Windows no dejó poner el icono, así que me quedo a la vista."
+        else:
+            self.poner_icono()
+
+    def mostrar(self):
+        """Vuelve desde el icono, o pasa al frente si ya estaba a la vista."""
+        r = self.root
+        if self.oculta:
+            self.oculta = False; self.vista = "principal"; self.mostrar_vista(); self.geo = None; self.pintar(); r.deiconify(); self.ban.quitar()
+        r.lift(); self.U.SetForegroundWindow(self.U.GetAncestor(r.winfo_id(), 2))
+
+    def poner_icono(self, globo=""):
+        color, _, corto, _ = self.situacion(); n = self.nombre(); return self.ban.poner(color, "BlueSalamanca" if corto == n else f"BlueSalamanca · {n}: {corto}", globo)
+
+    def menu_bandeja(self):
+        """Lo llama el hilo del icono: solo lee."""
+        vivo = [("silenciar", "Volver a oír" if self.silencio.is_set() else "No oír"), ("detener", "Detener")] if self.viva() else []
+        return [("abrir", "Abrir BlueSalamanca"), ("chat", "Cerrar chat" if self.chat.h else "Chat"), *vivo, ("", ""), ("cerrar", "Cerrar todo")]
+
+    def atender_icono(self):
+        while self.ban.pedidos:
+            {"abrir": self.mostrar, "chat": self.abrir_chat, "silenciar": self.silenciar, "detener": self.detener, "cerrar": self.cerrar}[self.ban.pedidos.popleft()]()
 
     # --- cambios de ajustes ----------------------------------------------
     def poner_vigilar(self):
@@ -395,7 +424,7 @@ class Panel:
     def ajustar(self):
         """Tamano segun contenido y siempre dentro de los monitores."""
         r = self.root; r.update_idletasks(); vx, vy, vw, vh = burbuja.pantalla()
-        w = self.cab.winfo_reqwidth() + self.px(18) if self.mini else self.ancho; h = r.winfo_reqheight(); x, y = max(vx, min(self.x, vx + vw - w)), max(vy, min(self.y, vy + vh - h)); g = f"{w}x{h}+{x}+{y}"
+        w = self.ancho; h = r.winfo_reqheight(); x, y = max(vx, min(self.x, vx + vw - w)), max(vy, min(self.y, vy + vh - h)); g = f"{w}x{h}+{x}+{y}"
         if g != getattr(self, "geo", None):
             self.geo = g; r.geometry(g)
 
@@ -467,25 +496,17 @@ class Panel:
             if si != bool(w.winfo_manager()):
                 w.pack(fill="x", **kw) if si else w.pack_forget()
         color, t, corto, frase = self.situacion(); c = self.c; viva = self.viva() and not self.cerrando; s = "disabled" if self.cerrando else "normal"
-        pon(self.luz, fg=color); self.chat.poner_luz(color); pon(self.t_cab, text=corto if self.mini else self.nombre()); mudo = "Volver a oír" if self.silencio.is_set() else "No oír"
-        if self.mini:
-            if self.vivo_mini != viva:
-                self.vivo_mini = viva; [b.pack_forget() for b in (self.b_stop_mini, self.b_mudo_mini, self.b_chat_mini)]
-                for b in (self.b_stop_mini, self.b_mudo_mini, self.b_chat_mini) if viva else (self.b_chat_mini,):
-                    b.pack(side="right", padx=(self.px(4), 0))
-            pon(self.b_mudo_mini, text=mudo); pon(self.b_chat_mini, text="Cerrar chat" if self.chat.h else "Chat")
-            if viva and c.pausa and self.avisado != c.pausa:     # la pausa se ensena entera una vez
-                self.avisado = c.pausa; self.minimizar(); return
-            self.ajustar(); return
+        self.chat.poner_luz(color)
+        if self.oculta:                                          # escondida: solo el icono, sin gastar en pintar
+            self.poner_icono(); return
+        pon(self.luz, fg=color); pon(self.t_cab, text=self.nombre()); mudo = "Volver a oír" if self.silencio.is_set() else "No oír"
         if self.vista != "principal":
             self.ajustar(); return
         pon(self.l_estado, text=t); pon(self.l_frase, text=frase); pon(self.b_mudo, text=mudo, state="normal" if self.aj["oir"] else "disabled"); pon(self.b_chat, text="Cerrar chat" if self.chat.h else "Chat", state=s); pon(self.b_elegir, text="Cambiar ventana" if viva else "Compartir ventana", state=s); pon(self.b_ultima, state="normal" if self.bur.ultima else "disabled")
         ver(self.l_frase, viva and not c.pausa and bool(frase), before=self.f_botones); ver(self.f_vivo, viva, before=self.f_botones, pady=(self.px(6), 0)); ver(self.b_copiar, not self.aj["instrucciones"], pady=(self.px(6), 0))
         ver(self.f_pausa, bool(viva and c.pausa), after=self.l_estado, pady=(self.px(4), 0))
         if viva and c.pausa:
-            self.avisado = c.pausa; pon(self.l_pausa, text=f"«{c.pausa[:90]}» no se comparte. Al volver a la anterior, sigo solo.")
-        else:
-            self.avisado = None
+            pon(self.l_pausa, text=f"«{c.pausa[:90]}» no se comparte. Al volver a la anterior, sigo solo.")
         if viva and c.vista is not None:
             if c.n != self.n_vista:
                 self.n_vista = c.n; im = self.M.Image.fromarray(c.vista); im.thumbnail((self.ancho - 2 * self.m - 4, self.px(130))); self.img = self.M.ImageTk.PhotoImage(im); self.l_img.configure(image=self.img)
@@ -531,8 +552,11 @@ class Panel:
 
     def tic(self):
         if self.listo_cierre.is_set():
-            self.root.destroy(); return
+            self.ban.quitar(1.); self.root.destroy(); return
         try:
+            self.atender_icono()
+            if self.guardando:
+                self.guardar_en_icono()
             self.vueltas = getattr(self, "vueltas", 0) + 1
             if not self.cerrando:
                 self.chat.tic()                                  # la barra sigue a la app: mas seguido que lo demas
@@ -556,8 +580,8 @@ def main():
     except (AttributeError, OSError):
         pass
     K = ctypes.WinDLL("kernel32", use_last_error=True); K.CreateMutexW(None, False, "Local\\BlueSalamanca_1_0"); U = ctypes.WinDLL("user32"); U.FindWindowW.restype = w.HWND
-    if ctypes.get_last_error() == 183:                           # ya esta abierto: pasa al frente
-        U.SetForegroundWindow(w.HWND(U.FindWindowW("TkTopLevel", TITULO))); return 0
+    if ctypes.get_last_error() == 183:                           # ya esta abierto: se muestra
+        U.AllowSetForegroundWindow(w.DWORD(0xFFFFFFFF)); bandeja.despertar(); return 0
     DATOS.mkdir(exist_ok=True); sys.executable = str(Path(sys.executable).with_name("python.exe"))      # los procesos del motor necesitan salida de errores
     try:
         Panel().root.mainloop()
