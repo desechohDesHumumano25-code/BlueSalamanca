@@ -9,3 +9,7 @@ __pycache__/
 .session.json
 percepcion/puente_audio/obj/
 raw.csv
+laboratorio/**/runs/
+laboratorio/**/Runs/
+laboratorio/**/obj/
+laboratorio/**/*.exe

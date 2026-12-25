@@ -5,6 +5,7 @@ De aquí salió BlueSalamanca. Son piezas independientes: el programa principal 
 | Carpeta | Qué es |
 |---|---|
 | [puntero-verde](puntero-verde/README.md) | Un segundo puntero que señala y pulsa en una página de prueba de Brave sin mover tu ratón |
+| [puntero-verde/prototipos](puntero-verde/prototipos/README.md) | Los ensayos que siguieron: puntero nativo, voz segura, navegador y coordinador |
 | [asistente-escritorio](asistente-escritorio/README.md) | El primer BlueSalamanca, en C++: Bloc de notas, Calculadora y Lienzo, siempre con tu confirmación |
 | [latencia/entrega-local](latencia/entrega-local/README.md) | Cuánto se gana al avisar en vez de preguntar cada cierto tiempo |
 | [latencia/enrutador](latencia/enrutador/README.md) | Un enrutador de pedidos con caché, probado con 4.000 muestras |
