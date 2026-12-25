@@ -1,0 +1,22 @@
+test_cache_exact_hash_and_immutable_observation (test_router.Tests.test_cache_exact_hash_and_immutable_observation) ... ok
+test_concurrent_dedup (test_router.Tests.test_concurrent_dedup) ... ok
+test_concurrent_stop_before_proposal (test_router.Tests.test_concurrent_stop_before_proposal) ... ok
+test_duplicate_across_fallback_and_new_lease (test_router.Tests.test_duplicate_across_fallback_and_new_lease) ... ok
+test_duplicate_hidden_label (test_router.Tests.test_duplicate_hidden_label) ... ok
+test_events_and_stale_generation (test_router.Tests.test_events_and_stale_generation) ... ok
+test_exact_and_inert (test_router.Tests.test_exact_and_inert) ... ok
+test_false_positive_grammar (test_router.Tests.test_false_positive_grammar) ... ok
+test_focus_target_switch (test_router.Tests.test_focus_target_switch) ... ok
+test_forced_race_stop_value_focus_expiry_and_republish (test_router.Tests.test_forced_race_stop_value_focus_expiry_and_republish) ... ok
+test_invalid_snapshot (test_router.Tests.test_invalid_snapshot) ... ok
+test_lease_expires_even_if_snapshot_fresh (test_router.Tests.test_lease_expires_even_if_snapshot_fresh) ... ok
+test_no_lease_wrong_target_wrong_token (test_router.Tests.test_no_lease_wrong_target_wrong_token) ... ok
+test_snapshot_expires_even_if_lease_valid (test_router.Tests.test_snapshot_expires_even_if_lease_valid) ... ok
+test_stale_capture_timestamp (test_router.Tests.test_stale_capture_timestamp) ... ok
+test_stop_revocation_focus_app_unknown (test_router.Tests.test_stop_revocation_focus_app_unknown) ... ok
+test_wrong_role_and_disabled (test_router.Tests.test_wrong_role_and_disabled) ... ok
+
+----------------------------------------------------------------------
+Ran 17 tests in 0.012s
+
+OK

@@ -1,0 +1,37 @@
+{
+  "python": "3.12.16",
+  "platform": "Linux",
+  "architecture": "x86_64",
+  "elements": 200,
+  "seed": 2726,
+  "warmup": 100,
+  "trials_per_mode": 2000,
+  "excludes": [
+    "startup",
+    "IPC",
+    "capture",
+    "snapshot serialization/hash",
+    "provider events",
+    "GPU",
+    "LLM",
+    "actual UI"
+  ],
+  "mode": {
+    "cold_index": {
+      "n": 2000,
+      "p50_us": 18.518,
+      "p95_us": 47.44,
+      "p99_us": 118.346,
+      "min_us": 17.957,
+      "max_us": 2221.734
+    },
+    "warm_index": {
+      "n": 2000,
+      "p50_us": 3.425,
+      "p95_us": 4.476,
+      "p99_us": 24.907,
+      "min_us": 3.175,
+      "max_us": 283.0
+    }
+  }
+}

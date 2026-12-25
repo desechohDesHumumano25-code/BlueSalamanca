@@ -1,0 +1,21 @@
+{
+  "manifest_version": 3,
+  "name": "Salamanca · Puntero Verde",
+  "version": "0.1.0",
+  "description": "Un puntero verde solo para la página local de prueba.",
+  "content_scripts": [
+    {
+      "matches": [
+        "http://127.0.0.1/prueba.html"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "all_frames": false,
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_title": "Puntero Verde (solo prueba local)"
+  }
+}

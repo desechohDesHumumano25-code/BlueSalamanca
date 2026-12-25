@@ -1,0 +1,1 @@
+// No background permissions or remote connections; reserved for a future scoped UI.

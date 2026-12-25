@@ -1,0 +1,10 @@
+test_cap (__main__.selftest.<locals>.Guards.test_cap) ... ok
+test_expiry (__main__.selftest.<locals>.Guards.test_expiry) ... ok
+test_frame (__main__.selftest.<locals>.Guards.test_frame) ... ok
+test_receive_both (__main__.selftest.<locals>.Guards.test_receive_both) ... ok
+test_stop (__main__.selftest.<locals>.Guards.test_stop) ... ok
+
+----------------------------------------------------------------------
+Ran 5 tests in 0.479s
+
+OK

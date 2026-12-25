@@ -1,0 +1,11 @@
+percepcion/entorno
+percepcion/modelos
+datos/
+laminas/
+__pycache__/
+*.pyc
+*.log
+*.parcial
+.session.json
+percepcion/puente_audio/obj/
+raw.csv

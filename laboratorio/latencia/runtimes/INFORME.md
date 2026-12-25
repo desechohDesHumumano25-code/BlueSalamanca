@@ -1,0 +1,67 @@
+# Auditoría de rendimiento y selección de lenguaje — 23/12/2026
+
+**Conclusión:** escoger por carga medida, no por preferencia del agente ni por un ranking general. No se usó el PC de Sax ni se modificó producción. El código de las pruebas y resultados se guardan en esta rama privada; no se fusiona a main.
+
+## 1. Fuente y alcance
+
+[Publicación original de Midudev](https://x.com/midudev/status/2135738348618547415) y [aclaraciones sobre plataforma y recompilación](https://x.com/midudev/status/2135740625974620435), [compilar una vez frente a repetir](https://x.com/midudev/status/2135745372412608927), [feedback loop](https://x.com/midudev/status/2135738350409531493), [depende del caso](https://x.com/midudev/status/2135767467037503657), [Bun](https://x.com/midudev/status/2135764692337655939). La fuente original describe un ejemplo Apple M4 Max, cinco ejecuciones, medianas con mismos datos. [Gráfico](https://pbs.twimg.com/media/HaOqtWfXQAAS-g0.jpg) extraído por OCR; no inspección visual, los pares se reconstruyen contrastando sus porcentajes:
+
+| Carga | Python | Swift | Reducción |
+|---|---:|---:|---:|
+| Generación de buses (wall) | 5.56 s | 1.33 s | 76.1% |
+| CPU buses | 5.53 s | 1.78 s | 67.8% |
+| RAM buses | 213 MiB | 105 MiB | 50.7% |
+| Preparación del mapa | 473 ms | 465 ms | 1.7% |
+| RAM mapa | 216 MiB | 165 MiB | 23.6% |
+
+El ejemplo no publica código, tamaño de dataset, opciones de compilación, versiones, caché ni dispersión. No es reproducible y no demuestra que Swift gane en Windows, ni que Rust, Bun o cualquier otro lenguaje sea superior. Sí demuestra la utilidad de plantear alternativas. Las aclaraciones distinguen la recompilación frecuente de un binario ya compilado. No usar cinco mediciones para estimar una cola de latencia p95.
+
+## 2. Método
+
+- Misma carga, datos y comprobación de resultado. Separar arranque de un proceso nuevo (cold), operaciones repetidas en el mismo proceso (warm), tiempo CPU/wall, memoria RSS y compilación; variar orden para limitar sesgo de carga/temperatura. Caché de archivos del SO no purgada; cold significa proceso nuevo, no primer acceso al disco físico.
+- Comparar implementación y dependencias equivalentes, incluidas librerías nativas, no un bucle interpretado contra un algoritmo distinto. [Python timeit](https://docs.python.org/3/library/timeit.html), [pyperf](https://pyperf.readthedocs.io/en/latest/run_benchmark.html), [NumPy](https://numpy.org/doc/stable/user/basics.broadcasting.html); [asyncio](https://docs.python.org/3/library/asyncio.html), [threading](https://docs.python.org/3/library/threading.html).
+- Node V8 y Bun JSC tienen niveles JIT: [V8](https://v8.dev/blog/maglev), [JSC](https://docs.webkit.org/Deep%20Dive/JSC/JavaScriptCore.html). [Node event loop](https://nodejs.org/learn/asynchronous-work/dont-block-the-event-loop), [workers](https://nodejs.org/api/worker_threads.html), [Bun compatibilidad](https://bun.com/docs/runtime/nodejs-compat), [Bun benchmarks del proveedor](https://bun.com/docs/project/benchmarking). Comparar Binario/AOT y JIT por separado. [Rust perfiles Cargo](https://doc.rust-lang.org/cargo/reference/profiles.html), [Swift Windows](https://www.swift.org/install/windows/manual/), [.NET AOT](https://learn.microsoft.com/en-us/dotnet/core/deploying/native-aot/), [.NET tiered JIT](https://learn.microsoft.com/dotnet/core/runtime-config/compilation), [PowerShell rendimiento](https://learn.microsoft.com/powershell/scripting/dev-cross-plat/performance/script-authoring-considerations).
+- Amortización: si C es el tiempo extra de compilación, el punto de equilibrio es N > C/(t_script−t_binario), solo si el binario gana. Incluye tiempo de desarrollo, dependencia y distribución. Si solo 100 ms de 4 s son runtime y los aceleramos 10×, el usuario ahorra 90 ms (2.25% global), no 90%.
+
+## 3. Benchmark propio: resultados medidos (Linux cloud, no Windows)
+
+Entorno: Linux x86_64 AMD EPYC 9V45, 9 CPU visibles, 9.73 GiB, Python 3.12.16, Node 24.24.0/V8 13.6, C GCC 14.2 -O3/OpenSSL 3.5.10. 1054 muestras válidas (357 cold, 697 warm), orden intercalado determinista, 21 cold y 41 warm por combinación, todas las salidas verificadas. La compilación C se midió aparte: 172/172/203 ms. Rust, Swift, Bun, .NET y PowerShell no disponibles en ese entorno; no se simulan ni se atribuyen cifras. C es referencia nativa, no proxy de esos lenguajes. Go tampoco disponible. Los resultados dependen de algoritmo, runtime, librería y equipo.
+
+**Latencia wall, p50 / p95 en ms** (cada celda):
+
+| Carga | Python 3.12 | Node 24 | C -O3 |
+|---|---:|---:|---:|
+| Arranque cold/noop | 34.729 / 52.210 | 69.254 / 90.356 | 2.269 / 5.026 |
+| Noop warm (IPC runner persistente) | 0.019 / 0.120 | 0.033 / 0.318 | 0.015 / 0.084 |
+| CPU LCG 3M cold | 231.962 / 257.538 | 74.719 / 127.531 | 6.059 / 8.992 |
+| CPU LCG 3M warm | 192.497 / 235.857 | 3.510 / 4.986 | 3.339 / 4.519 |
+| JSON 117308 B cold | 36.706 / 69.049 | 66.314 / 78.900 | N/D (sin parser C equivalente) |
+| JSON warm | 0.841 / 1.123 | 0.617 / 2.091 | N/D |
+| Archivo 4 MiB + SHA256 warm | 2.719 / 4.478 | 4.636 / 12.797 | 2.619 / 3.361 |
+| Spawn /usr/bin/printf warm | 1.107 / 2.210 | 2.159 / 4.370 | 1.113 / 2.408 |
+
+**Memoria RSS (MiB)**: peak cold/noop mediana Python 10.8, Node 37.8, C 2.2; warm peak VmHWM Python 15.6, Node 104.3, C 7.3; RSS final 15.6, 57.1, 7.3. Pico vs residente no equivalen a una fuga. Los tiempos CPU e I/O y observaciones completas están en resultados crudos. Una nueva ejecución corrigió una comparación JS sesgada (conversión del argumento dentro del bucle) y un piso de medición RSS de launcher; no se emplearon las muestras preliminares.
+
+**Lectura:** en este cálculo entero puro C y Node warm fueron ~58× y ~55× más rápidos que el bucle Python; en hash con librería nativa Python apenas ~4% detrás de C y más rápido que Node aquí. JSON warm Node tiene menor mediana pero peor p95; arranque Node es más caro que Python en esta máquina. Noop warmpath Python/C diferencia de cientos de microsegundos o menos, no centenares de ms. Spawn/hashing/JSON varían por carga, no hay ganador absoluto. Frente al polling del puente, optimizar la arquitectura (y mantener la sesión solo mientras está autorizada) puede evitar centenares de ms; migrar una función rara de 0.8 ms a 0.6 ms no es prioridad. Ni esta tabla ni la de Midudev prueban latencia real Windows, móvil, hardware GUI, WebAudio, red o inferencia.
+
+## 4. Código real de nuestros proyectos: cuellos de botella y decisión
+
+**BlueSalamanca V2 / Bridge — prioridad 1.** V2 lab, sesión MCP abre inicialización por solicitud y cierra DELETE; view L232–255 realiza dos guards describe + look, base64, SHA y posible escritura; demo_write L258–285 ejecuta cinco subprocesos CLI (list/snapshot/list/set-value/snapshot), cada uno con límite de 12 s (límite, no duración real) y guardas STOP. Vercel L150–175 verifica EXE completo y usa temporales. En prueba histórica de Azul look fue 258 ms, frame_age 105.9 s (!), set-value lease 40 ms; no equivalen a latencia extremo a extremo ni garantizan frescura. dHash idéntico con texto diferente. STOP validado para pedidos nuevos, no cancelación atómica del ya despachado.
+- [PunteroVerde content.js L25–47](../../puntero-verde/extension/content.js) espera fija 320 ms antes del clic y sondeo 250 ms; [relay.py L112–125](../../puntero-verde/relay.py) otro sondeo 250 ms. Estimación teórica de 320 + 125 + 125 = 570 ms bajo fases independientes uniformes, no medición. Sustituir sondeo por evento/long-poll; eliminar espera fija solo si estado de UI lo permite. No sustituir Python por C a ciegas.
+- Coordinador histórico L19–37 usa SQLite DELETE+synchronous FULL + transacción BEGIN IMMEDIATE: potencial fsync, preservar durabilidad [SQLite](https://www.sqlite.org/pragma.html#pragma_synchronous). C# puntero WinForms con high-res timer 2 ms ya nativo Windows; 3.350ms intervalo sintético, no GUI certificada. Voz Python coordina hilo/stream y decoder nativo; RTF sherpa-onnx 0.288 en muestra 2.448 s histórico, micrófono no validado. No responsabilizar al lenguaje del modelo ni de la red.
+- Probar sesiones propias persistentes únicamente durante autorización, arranque on-demand y cierre por revocación/TTL; no omitir guards, comprobación de destino, STOP, postcondición ni protección de datos. Instrumentar monotonic timestamp + correlation id: input, captura (incluyendo edad real del frame), encoding, cola IPC, handshake, agente/modelo, tool dispatch, ejecución, postverificación y render. Medir con Windows real [WPR/WPA/ETW](https://learn.microsoft.com/en-us/windows-hardware/test/wpt/introduction-to-wpr); [Windows Graphics Capture](https://learn.microsoft.com/en-us/windows/apps/develop/media-authoring-processing/screen-capture). Candidate: trabajador persistente C#/C o Rust solo si CPU local o proceso medido domina; no reemplazar todo el puente.
+
+**VolumenSeguro — conservar C Win32.** Código del [ZIP oficial exacto](https://github.com/desechohDesHumumano25-code/VolumenSeguro/blob/76cca7c47491ab26a7118e766de2ebeba8065956/VolumenSeguro_Windows_x64.zip) inspeccionado sin ejecutar. EXE 276992 B, Conectar 181248 B. fuentes/ui.c L54–66 refleja slider inmediatamente y coalescea escritura con SetTimer 110 ms, flush al soltar; [WM_TIMER baja prioridad](https://learn.microsoft.com/en-us/windows/win32/winmsg/wm-timer). boost.c L18–37 escribe ~56 B con FlushFileBuffers + MoveFileExW WRITE_THROUGH y verificación posterior; hasta tres lecturas. Equalizer APO procesa audio externamente. No confundir escritura confirmada con ganancia audible. gain.h L10–14 recorre 601 valores y 7 variantes legadas; solo candidato a parseo estricto si ETW demuestra CPU dominante y equivalencia de entradas (601 valores, 7 legados y casos inválidos). Medir input→UI→archivo→APO audible, con captura loopback autorizada. Si escritura bloquea UI, worker acotado y coalescing conservando valor final/cero al cierre; nunca reducir seguridad de escritura. [Core Audio endpoint](https://learn.microsoft.com/en-us/windows/win32/coreaudio/endpoint-volume-controls) admite callback, útil para controles reales del endpoint, no sustituto automático de APO.
+
+**Piano Memories — conservar JavaScript/Canvas/WebAudio.** Parche v61 cola de notas offscreen, tope de partículas, rect/canvas reutilizados, DPR/calidad adaptativos, decode samples por etapas, voz acotada/reverb bajo demanda. 784 equivalencias deterministas; máximo activos 1128→16 Moscardón, 379→16 Bella Ciao y 66→16 Elisa. Eso es reducción de elementos activos, NO FPS. V62 Azul 18+18 QA Edge headless; falta FPS/escucha móvil; v62.1 no inspeccionada. [WebAudio W3C](https://www.w3.org/TR/2021/REC-webaudio-20210617/) hilo de render separado. Medir frame p50/p95/p99 y dropped frames (60Hz=16.67ms), input→scheduled audio→salida física, latencia decode, GC, DPR, memoria/batería en teléfono. Migrar a Rust/WASM solo un núcleo CPU puro si perfilado y prueba con coste de frontera/copias justifican; no migrar a Python, Swift o Node por ranking.
+
+**Scripts auxiliares / Local Code Map.** [generar_mapa.py L318–408](https://github.com/desechohDesHumumano25-code/local-code-map/blob/3f453f9044518414586483521a4611a6b07fb781/generar_mapa.py#L318-L408) AST nativo Python, regex Godot, os.walk y JSON al final. [query_map.py L20–58](https://github.com/desechohDesHumumano25-code/local-code-map/blob/3f453f9044518414586483521a4611a6b07fb781/query_map.py#L20-L58) carga todo JSON y recorre símbolos/llamadores. Priorizar caché por file mtime/size/hash e índice inverso, query batch, sin alterar IDs/señales/AST. C/Rust candidato solo para parser/corpus grande con CPU medido y equivalencia. Python sigue adecuada para scripts esporádicos, generación, pruebas y coordinación; bibliotecas nativas para cálculo local; Node si ecosistema JS ya dominante y persistencia. Bun comparar dependencias y Windows de verdad, no solo startup; PowerShell automatización administrativa Windows, no hot path; Swift Apple nativo, no migrar Win10/Android porque ganó en M4 Max; C/C# para Win32/UIA/audio nativo; Rust para formato/algoritmo CPU estable o daemon perfilado.
+
+## 5. Criterios para aplicar (sin producción)
+
+1. Guardar referencia original y definir un único cambio reversible, salida equivalente (hash y pruebas de comportamiento), mismo hardware y dataset; no mezclar versiones, no instalar en PC sin autorización.
+2. Prioridad BlueSalamanca: instrumentar etapa a etapa y eliminar sondeos innecesarios con sesión controlada, nunca eliminar STOP/guards. Ejecutar primero smoke test sintético de captura/acción con ventana no sensible, medir edad real y latencia p95, revalidar foco y postcondición. Después comparar Python persistente vs alternativa que conserve protocolo, no solo benchmark aislado.
+3. Local Code Map: incremental y consultas indexadas. VolumenSeguro: medir recarga APO y accesibilidad antes de cambiar. Piano: telemetría móvil y ajuste de render/audio; mantener lógica original y guardados.
+4. Aceptar migración si p95 extremo a extremo mejora repetidamente al menos 20% en escenario relevante (umbral propuesto, no obligación) o ahorro medible suficientemente importante; no degradar corrección, seguridad, memoria, arranque, instalación, batería ni iteración. Si mejora marginal, conservar tecnología actual. Para trabajos repetidos incluir amortización y mantenimiento.
+
+**Estado:** investigación suficiente para priorizar las pruebas, incompleta para afirmar una migración más rápida en Windows o fluidez del teléfono. Sin cambios de producción.
